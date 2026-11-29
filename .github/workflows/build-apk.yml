@@ -1,0 +1,94 @@
+
+name: Build Offline Weather APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Create Flutter project
+        run: flutter create --platforms=android --project-name weather_ui_app app
+
+      - name: Copy website files
+        run: |
+          mkdir -p app/assets/www
+          tar --exclude='./.git' --exclude='./.github' --exclude='./app' -cf - . | tar -xf - -C app/assets/www
+          test -f app/assets/www/index.html
+
+      - name: Add WebView
+        working-directory: app
+        run: flutter pub add webview_flutter
+
+      - name: Configure assets
+        working-directory: app
+        run: |
+          python3 -c "p='pubspec.yaml'; s=open(p).read(); s=s.replace('  uses-material-design: true', '  uses-material-design: true\n  assets:\n    - assets/www/'); open(p,'w').write(s)"
+
+      - name: Create app screen
+        working-directory: app
+        run: |
+          cat > lib/main.dart <<'EOF'
+          import 'package:flutter/material.dart';
+          import 'package:webview_flutter/webview_flutter.dart';
+
+          void main() => runApp(const MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: WeatherHome(),
+          ));
+
+          class WeatherHome extends StatefulWidget {
+            const WeatherHome({super.key});
+
+            @override
+            State<WeatherHome> createState() => _WeatherHomeState();
+          }
+
+          class _WeatherHomeState extends State<WeatherHome> {
+            late final WebViewController controller;
+
+            @override
+            void initState() {
+              super.initState();
+              controller = WebViewController()
+                ..setJavaScriptMode(JavaScriptMode.unrestricted)
+                ..loadFlutterAsset('assets/www/index.html');
+            }
+
+            @override
+            Widget build(BuildContext context) {
+              return Scaffold(
+                body: SafeArea(
+                  child: WebViewWidget(controller: controller),
+                ),
+              );
+            }
+          }
+          EOF
+
+      - name: Build APK
+        working-directory: app
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Weather-UI-Offline-APK
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+          
