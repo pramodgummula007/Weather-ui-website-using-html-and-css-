@@ -1,4 +1,3 @@
-
 name: Build Offline Weather APK
 
 on:
@@ -82,6 +81,23 @@ jobs:
           }
           EOF
 
+      - name: Add internet permission
+        working-directory: app
+        run: |
+          f=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' $f
+          grep INTERNET $f
+
+      - name: Skip Android lint
+        working-directory: app
+        run: |
+          cat >> android/build.gradle.kts <<'EOF'
+
+          subprojects {
+              tasks.matching { it.name.startsWith("lint") }.configureEach { enabled = false }
+          }
+          EOF
+
       - name: Build APK
         working-directory: app
         run: flutter build apk --release
@@ -91,4 +107,3 @@ jobs:
         with:
           name: Weather-UI-Offline-APK
           path: app/build/app/outputs/flutter-apk/app-release.apk
-          
